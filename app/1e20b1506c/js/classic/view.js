@@ -21,6 +21,7 @@ import { floatScore, landTiles } from "../motion.js";
 import { recall, remember } from "../tabMemory.js";
 import { invalidDialog } from "./invalid.js";
 import { claimDialog } from "./claim.js";
+import { BagOutPopup } from "./bagOut.js";
 
 const BANNER_MS = 2200;
 const RESIGN_TEXT = "¿Abandonar la partida? Se borra de partidas en curso y cuenta como abandonada en tus estadísticas.";
@@ -47,6 +48,7 @@ class GameView {
     this.el.append(this.cover);
     this.board.el.addEventListener("pointerdown", (e) => this.dragPending(e));
     this.unbindKeys = bindKeys(this);
+    this.bagOut = new BagOutPopup({ accept: () => this.acceptLast(), claim: () => this.claim() });
     this.unsubscribe = session.subscribe((s) => this.show(s));
   }
 
@@ -73,15 +75,18 @@ class GameView {
     this.stopFit?.();
     this.unsubscribe();
     this.unbindKeys();
+    this.bagOut.close();
   }
 
   show(raw) {
     const state = this.seen(raw);
     const first = !this.state;
+    const before = this.state?.moves.length ?? 0;
     const moved = this.state?.moves.length !== state.moves.length;
     const claimed = !first && this.state.claim?.seq !== state.claim?.seq;
     const turnChanged = moved || claimed || this.state?.result !== state.result || this.state?.claimable !== state.claimable;
     this.state = state;
+    this.bagOut.update(state, this.options.watching);
     this.updateCards();
     this.handOff();
     if (!first && !turnChanged && this.state.paused === this.lastPaused) return;
@@ -91,17 +96,21 @@ class GameView {
     if ((moved || claimed) && !first) this.placer.clear();
     if (kept) this.placer.restore(kept);
     this.renderAll();
-    if (moved && this.freshMove(first)) this.announceMove(first);
+    if (moved && this.freshMove(first)) this.announceMove(first, before);
     if (claimed && state.claim && !this.options.watching) claimDialog(state.claim, this.names().opponent);
     if (state.result && !this.ended) this.end();
   }
 
-  announceMove(first) {
+  announceMove(first, before) {
     this.animateMove();
-    const last = this.state.moves.at(-1);
     const unseen = !first || this.options.memory;
-    if (last?.kind === "invalid" && unseen && !this.options.watching) invalidDialog(last);
-    if (!first) this.banner(last);
+    if (unseen && !this.options.watching) this.announceInvalid(first ? this.state.moves.length - 1 : before);
+    if (!first) this.banner(this.state.moves.at(-1));
+  }
+
+  announceInvalid(from) {
+    const invalid = this.state.moves.slice(from).findLast((m) => m.kind === "invalid");
+    if (invalid) invalidDialog(invalid);
   }
 
   banner(last) {
@@ -328,6 +337,11 @@ class GameView {
   async pass() {
     const [question, yes] = this.finalPass() ? ["¿Aceptar la jugada y terminar?", "Aceptar"] : ["¿Pasar el turno?", "Pasar"];
     if (!(await confirm(question, yes))) return;
+    const error = await this.session.play("pasar");
+    if (error) toast(error);
+  }
+
+  async acceptLast() {
     const error = await this.session.play("pasar");
     if (error) toast(error);
   }
