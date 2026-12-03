@@ -21,15 +21,16 @@ export function resultPanel(state, names, who, tools) {
   return h("div.stack.result-panel", {},
     h("b.result-title", {}, `${resultTitle(state, names, who)}   ${state.myScore} – ${state.opponentScore}`),
     h("div.end-buttons", {},
-      endButtons({ recorded: tools.recorded, endgame: state.bag === 0, words: playedWords(state, names), picture: picture(state, names), spread: () => spreadDialog(classicSpread(state, names)), menu: tools.menu }),
+      endButtons({ recorded: tools.recorded, endgame: state.bag === 0, retry: tools.retry, words: playedWords(state, names), picture: picture(state, names), spread: () => spreadDialog(classicSpread(state, names)), menu: tools.menu }),
     ),
   );
 }
 
-export function endButtons({ recorded, endgame = false, words = [], picture = null, spread = null, menu }) {
+export function endButtons({ recorded, endgame = false, retry = null, words = [], picture = null, spread = null, menu }) {
   return [
     h("button.btn.small", { onclick: () => withRecord(recorded, (id) => go("partida-revision/" + id)) }, "Analizar"),
     endgame ? h("button.btn.small", { onclick: () => withRecord(recorded, (id) => go(`partida-revision/${id}/final`)) }, "Analizar final") : null,
+    retry ? h("button.btn.small", { onclick: retry }, "Reintentar") : null,
     words.some((s) => s.words.length) ? h("button.btn.small.outlined", { onclick: () => wordsDialog(words) }, "Palabras") : null,
     h("button.btn.small.outlined", { onclick: () => withRecord(recorded, async (id) => exportDialog(picture, await getRecord(id))) }, "Exportar"),
     spread ? h("button.btn.small.outlined", { onclick: spread }, "Ventaja") : null,
@@ -78,13 +79,14 @@ function openResult(state, names, who, tools) {
   const words = playedWords(state, names);
   openDialog((close) => [
     h("div", { class: `result-verdict ${tone}${who.local || who.watching ? " small" : ""}` }, verdictText(state, names, who)),
-    r.lostOnTime || r.rivalLostOnTime ? h("div.result-line", {}, "por tiempo") : null,
+    forfeitText(r, names, who) ? h("div.result-line", {}, forfeitText(r, names, who)) : null,
     h("div.result-line.result-score", {}, `${state.myScore} – ${state.opponentScore}`),
     h("div.result-line.muted.small", {}, `${names.me} · ${names.opponent}`),
     state.moves.length ? spreadChart(classicSpread(state, names)) : null,
     h("div.stack.result-buttons", {},
       h("button.btn.block", { onclick: () => (close(), withRecord(tools.recorded, (id) => go("partida-revision/" + id))) }, "Analizar partida"),
       state.bag === 0 ? h("button.btn.block", { onclick: () => (close(), withRecord(tools.recorded, (id) => go(`partida-revision/${id}/final`))) }, "Analizar final") : null,
+      tools.retry ? h("button.btn.block", { onclick: () => (close(), tools.retry()) }, "Reintentar") : null,
       h("div.row.two-buttons", {},
         words.some((s) => s.words.length) ? h("button.btn.outlined.grow", { onclick: () => wordsDialog(words) }, "Palabras") : null,
         h("button.btn.outlined.grow", { onclick: () => (close(), withRecord(tools.recorded, async (id) => exportDialog(picture(state, names), await getRecord(id)))) }, "Exportar")),
@@ -117,11 +119,18 @@ function resultTitle(state, names, who) {
   const r = state.result;
   const winner = winnerName(state, names);
   if (who.watching) return winner ? `${winner} ganó` : "Empate";
-  if (who.local) return (winner ? `Ganó ${winner}` : "Empate") + (r.lostOnTime || r.rivalLostOnTime ? " por tiempo" : "");
-  if (r.lostOnTime) return "Perdiste por tiempo";
+  if (who.local) return (winner ? `Ganó ${winner}` : "Empate") + (r.lostOnTime || r.rivalLostOnTime ? (r.resigned ? " por abandono" : " por tiempo") : "");
+  if (r.lostOnTime) return r.resigned ? "Abandonaste" : "Perdiste por tiempo";
   if (r.outcome === "win") return "¡Ganaste!";
   if (r.outcome === "loss") return `Ganó ${names.opponent}`;
   return "Empate";
+}
+
+function forfeitText(r, names, who) {
+  if (!r.lostOnTime && !r.rivalLostOnTime) return null;
+  if (!r.resigned) return "por tiempo";
+  if (r.rivalLostOnTime) return `${names.opponent} abandonó`;
+  return who.local || who.watching ? `${names.me} abandonó` : "Abandonaste";
 }
 
 function playedWords(state, names) {
