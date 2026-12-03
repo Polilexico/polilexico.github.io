@@ -110,9 +110,7 @@
 
 .rack-tile.used { background: var(--c3); color: var(--outline); box-shadow: none; cursor: default; }
 
-.rack-tile.selected { transform: translateY(-8%); outline: 3px solid var(--b-arrow); }
-
-.rack-tile.marked { transform: translateY(-10%); background: var(--b-pending); }
+.rack-tile.selected, .rack-tile.marked { background: var(--b-pending); outline: 2px solid var(--primary); outline-offset: -2px; }
 
 .rack-tile.dragging { opacity: .35; }
 
@@ -429,6 +427,8 @@ button.word-row { cursor: pointer; }
 .line-tile.fixed { background: var(--b-latest); }
 
 .line-tile:disabled { cursor: default; }
+
+.line-tile.drop, .empty-slot.drop { outline: 3px solid var(--b-arrow); outline-offset: 1px; }
 
 .empty-slot { flex: 0 1 56px; max-width: 56px; aspect-ratio: 1; border: 2px solid var(--b-lines); border-radius: 14%; outline: 1px solid var(--outline-variant); }
 
